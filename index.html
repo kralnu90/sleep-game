@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Drift: a slow, quiet puzzle that helps you fall asleep. You win by stopping.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Drift">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>Drift</title>
+<style>
+  :root{
+    --ink:#7c829a;        /* main text: muted, never white */
+    --ink-soft:#575c70;
+    --ink-faint:#3a3e4c;
+    --line:rgba(130,140,180,.16);
+    --tile:rgba(120,130,170,.05);
+    --safe-t:env(safe-area-inset-top,0px);
+    --safe-b:env(safe-area-inset-bottom,0px);
+    --safe-l:env(safe-area-inset-left,0px);
+    --safe-r:env(safe-area-inset-right,0px);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:#000;color:var(--ink);overflow:hidden;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    -webkit-user-select:none;user-select:none;overscroll-behavior:none}
+  button{font:inherit;color:inherit}
+  [hidden]{display:none !important}
+
+  .screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;
+    padding:calc(24px + var(--safe-t)) calc(22px + var(--safe-r)) calc(24px + var(--safe-b)) calc(22px + var(--safe-l));
+    opacity:0;pointer-events:none;transition:opacity 1.2s ease;overflow-y:auto}
+  .screen.on{opacity:1;pointer-events:auto}
+
+  /* Splash */
+  #splash{justify-content:center;gap:10px}
+  #splash .brand{font-size:13px;letter-spacing:.32em;text-transform:uppercase;color:var(--ink-soft)}
+  #splash .by{font-size:12px;color:var(--ink-faint)}
+
+  /* Menu */
+  #menu{justify-content:center;gap:18px}
+  .title{font-size:44px;font-weight:200;letter-spacing:.18em;color:var(--ink);margin:0 0 2px;padding-left:.18em}
+  .tag{font-size:14px;color:var(--ink-soft);margin-bottom:18px;text-align:center}
+  .tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+    background:var(--tile);border:1px solid var(--line);border-radius:18px;
+    min-height:84px;padding:12px 10px;cursor:pointer;touch-action:manipulation;
+    font-size:15px;color:var(--ink);transition:background .6s}
+  .tile:active{background:rgba(120,130,170,.09)}
+  .tile svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
+  .tile.primary{width:min(320px,100%);min-height:120px;font-size:20px;letter-spacing:.06em}
+  .tile.primary svg{width:34px;height:34px}
+  .tile.primary small{font-size:12px;letter-spacing:.02em;color:var(--ink-soft)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:12px;width:min(320px,100%)}
+  .hp{font-size:12px;color:var(--ink-faint);text-align:center}
+  .ver{position:fixed;right:calc(12px + var(--safe-r));bottom:calc(10px + var(--safe-b));font-size:11px;color:var(--ink-faint)}
+  #updateBanner{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(36px + var(--safe-b));
+    display:flex;align-items:center;gap:12px;font-size:13px;color:var(--ink-soft);
+    border:1px solid var(--line);border-radius:14px;padding:8px 10px 8px 14px;background:#000;white-space:nowrap}
+  #updateBanner button{background:var(--tile);border:1px solid var(--line);border-radius:10px;padding:6px 12px;cursor:pointer}
+
+  /* Panels (settings, more, text pages) */
+  .panel{justify-content:flex-start;padding-top:calc(76px + var(--safe-t))}
+  .back{position:fixed;top:calc(16px + var(--safe-t));left:calc(14px + var(--safe-l));
+    display:flex;align-items:center;gap:6px;background:none;border:1px solid var(--line);border-radius:14px;
+    padding:10px 14px;font-size:14px;color:var(--ink-soft);cursor:pointer}
+  .back svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  .panel h2{font-weight:300;font-size:22px;letter-spacing:.08em;margin:0 0 22px;color:var(--ink)}
+  .panel .body{width:min(380px,100%);font-size:15px;line-height:1.6;color:var(--ink-soft)}
+  .panel .body p{margin:0 0 14px}
+  .panel .body b{color:var(--ink);font-weight:500}
+  .panel .body a{color:var(--ink)}
+  .panel .grid{width:min(340px,100%)}
+  .row{width:min(340px,100%);display:flex;flex-direction:column;gap:12px;margin-bottom:26px}
+  .row label{font-size:14px;color:var(--ink-soft)}
+  .lbl-row{display:flex;justify-content:space-between}
+
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:36px;background:transparent;touch-action:none}
+  input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:rgba(130,140,180,.18)}
+  input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:rgba(130,140,180,.18)}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-11px;border-radius:50%;background:#3d4254;border:1px solid rgba(150,160,200,.3)}
+  input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:#3d4254;border:1px solid rgba(150,160,200,.3)}
+
+  .plain{background:var(--tile);border:1px solid var(--line);border-radius:14px;padding:13px 16px;font-size:15px;cursor:pointer;width:100%}
+
+  /* Confirm */
+  #confirm{position:fixed;inset:0;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;z-index:30}
+  #confirm .box{width:min(320px,88vw);border:1px solid var(--line);border-radius:18px;padding:22px;background:#05060a;text-align:center}
+  #confirm p{margin:0 0 18px;color:var(--ink-soft);line-height:1.5}
+  #confirm .btns{display:flex;gap:10px}
+
+  /* Play */
+  #play{padding:0}
+  #cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+  #pauseBtn{position:absolute;top:calc(10px + var(--safe-t));right:calc(10px + var(--safe-r));
+    width:48px;height:48px;border:0;background:none;cursor:pointer;opacity:.35;transition:opacity 2s}
+  #pauseBtn svg{width:22px;height:22px;stroke:#7c829a;fill:none;stroke-width:1.5;stroke-linecap:round}
+  #hint{position:absolute;left:0;right:0;bottom:calc(46px + var(--safe-b));text-align:center;font-size:14px;color:var(--ink-soft);
+    transition:opacity 4s ease;pointer-events:none}
+  #pause{position:absolute;inset:0;background:rgba(0,0,0,.82);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+    padding:calc(24px + var(--safe-t)) 22px calc(24px + var(--safe-b))}
+  #pause .grid{grid-template-columns:repeat(3,1fr)}
+  #pause .row{margin:6px 0 4px}
+  #veil{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:20}
+  #veil.asleep{pointer-events:auto}
+
+  /* Morning */
+  #morning{justify-content:center;gap:14px;text-align:center}
+  #morning h1{font-weight:200;font-size:36px;letter-spacing:.06em;margin:0;color:var(--ink)}
+  #morning p{margin:0 0 28px;color:var(--ink-soft);font-size:16px}
+  #morning .tile{width:min(220px,100%)}
+</style>
+</head>
+<body>
+
+<!-- Inline icon set -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/></symbol>
+  <symbol id="i-install" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></symbol>
+  <symbol id="i-new" viewBox="0 0 24 24"><path d="M12 3l2.2 5.6L20 9l-4.5 3.8L17 19l-5-3.2L7 19l1.5-6.2L4 9l5.8-.4z"/></symbol>
+  <symbol id="i-credits" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM8 9h8M8 13h5"/></symbol>
+  <symbol id="i-review" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7M6 10v10h12V10"/></symbol>
+</svg>
+
+<!-- Splash -->
+<section id="splash" class="screen on">
+  <div class="brand">Kralnu Games</div>
+  <div class="by">built with Claude</div>
+</section>
+
+<!-- Main menu -->
+<section id="menu" class="screen">
+  <div class="title">DRIFT</div>
+  <div class="tag">a slow puzzle you win by falling asleep</div>
+  <button id="btnBegin" class="tile primary"><svg><use href="#i-moon"/></svg>Begin<small>rain · low tone</small></button>
+  <div class="grid">
+    <button class="tile" data-go="settings"><svg><use href="#i-gear"/></svg>Settings</button>
+    <button class="tile" data-go="more"><svg><use href="#i-more"/></svg>More</button>
+    <button class="tile" id="btnInstall" hidden><svg><use href="#i-install"/></svg>Install</button>
+  </div>
+  <div class="hp">Headphones recommended for the low tone</div>
+  <div id="updateBanner" hidden>A new version is available <button id="btnUpdate">Update</button></div>
+  <div class="ver">v<span class="vtxt"></span></div>
+</section>
+
+<!-- Settings -->
+<section id="settings" class="screen panel" data-back="menu">
+  <button class="back"><svg><use href="#i-back"/></svg>Back</button>
+  <h2>Settings</h2>
+  <div class="row">
+    <div class="lbl-row"><label for="vol1">Volume</label><label class="volpct"></label></div>
+    <input id="vol1" class="vol" type="range" min="0" max="100" step="1">
+  </div>
+  <div class="row"><button class="plain" id="btnReset">Reset saved data</button></div>
+  <div class="ver">v<span class="vtxt"></span></div>
+</section>
+
+<!-- More -->
+<section id="more" class="screen panel" data-back="menu">
+  <button class="back"><svg><use href="#i-back"/></svg>Back</button>
+  <h2>More</h2>
+  <div class="grid" style="grid-template-columns:repeat(3,1fr)">
+    <button class="tile" data-go="howto"><svg><use href="#i-help"/></svg>How to Play</button>
+    <button class="tile" data-go="whatsnew"><svg><use href="#i-new"/></svg>What's New</button>
+    <button class="tile" data-go="credits"><svg><use href="#i-credits"/></svg>Credits</button>
+    <button class="tile" id="btnReview"><svg><use href="#i-review"/></svg>Review</button>
+    <button class="tile" data-go="support"><svg><use href="#i-heart"/></svg>Support</button>
+    <button class="tile" id="btnLatest"><svg><use href="#i-refresh"/></svg>Get Latest</button>
+  </div>
+  <div class="ver">v<span class="vtxt"></span></div>
+</section>
+
+<section id="howto" class="screen panel" data-back="more">
+  <button class="back"><svg><use href="#i-back"/></svg>Back</button>
+  <h2>How to Play</h2>
+  <div class="body">
+    <p>Get comfortable, set the volume, and tap <b>Begin</b>. Rain and a low hum fade in.</p>
+    <p>Soft shapes drift onto the screen. Tap one, then tap the shape that <b>matches</b> it. The pair melts away.</p>
+    <p>There's no timer, no score and nothing to lose. Tapping the wrong one is fine.</p>
+    <p>Each round has fewer shapes. They move slower and glow less, and the sound gets quieter.</p>
+    <p>When you stop tapping for two minutes, Drift fades the sound and screen to nothing and stops. That's the win.</p>
+    <p>The hum is a gentle binaural tone (200 Hz in one ear, 208 Hz in the other). It works best with headphones; with a speaker you'll just hear the rain and a soft hum.</p>
+  </div>
+</section>
+
+<section id="whatsnew" class="screen panel" data-back="more">
+  <button class="back"><svg><use href="#i-back"/></svg>Back</button>
+  <h2>What's New</h2>
+  <div class="body">
+    <p><b>v0.1.0</b> · first version</p>
+    <p>Rain with a low binaural tone, made live in your browser. A slow shape-matching puzzle that gets simpler, dimmer and quieter. Fades itself out after two quiet minutes. A morning hello.</p>
+  </div>
+</section>
+
+<section id="credits" class="screen panel" data-back="more">
+  <button class="back"><svg><use href="#i-back"/></svg>Back</button>
+  <h2>Credits</h2>
+  <div class="body">
+    <p><b>Drift</b>, a Kralnu Games game.</p>
+    <p>Ideas, design and testing by Kris. Built with Claude, an AI by Anthropic.</p>
+    <p>Every sound is made live with the Web Audio API. There are no audio files, images or fonts from anyone else. It uses your device's own system font.</p>
+    <p><b>Kralnu Games</b><br><a href="https://kralnugames.com" target="_blank" rel="noopener">kralnugames.com</a><br><a href="mailto:hello@kralnugames.com">hello@kralnugames.com</a></p>
+  </div>
+</section>
+
+<section id="support" class="screen panel" data-back="more">
+  <button class="back"><svg><use href="#i-back"/></svg>Back</button>
+  <h2>Support</h2>
+  <div class="body">
+    <p>Drift is free, with no ads, like everything on Kralnu Games.</p>
+    <p>Enjoying the game? You can support Kralnu Games on Ko-fi.</p>
+    <p><a href="https://ko-fi.com/kralnu90" target="_blank" rel="noopener">ko-fi.com/kralnu90</a></p>
+  </div>
+</section>
+
+<section id="iosinstall" class="screen panel" data-back="menu">
+  <button class="back"><svg><use href="#i-back"/></svg>Back</button>
+  <h2>Install</h2>
+  <div class="body">
+    <p>To put Drift on your home screen, tap the <b>Share</b> button in Safari, then <b>Add to Home Screen</b>.</p>
+    <p>It will then open full screen and work offline.</p>
+  </div>
+</section>
+
+<!-- Play -->
+<section id="play" class="screen">
+  <canvas id="cv"></canvas>
+  <div id="hint">tap two shapes that match</div>
+  <button id="pauseBtn" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg></button>
+  <div id="pause" hidden>
+    <div class="row">
+      <div class="lbl-row"><label for="vol2">Volume</label><label class="volpct"></label></div>
+      <input id="vol2" class="vol" type="range" min="0" max="100" step="1">
+    </div>
+    <div class="grid">
+      <button class="tile" id="btnResume"><svg><use href="#i-play"/></svg>Resume</button>
+      <button class="tile" id="btnPauseHow"><svg><use href="#i-help"/></svg>How to Play</button>
+      <button class="tile" id="btnQuit"><svg><use href="#i-home"/></svg>Main Menu</button>
+    </div>
+  </div>
+</section>
+
+<!-- Morning -->
+<section id="morning" class="screen">
+  <h1>Good morning</h1>
+  <p id="ranFor"></p>
+  <button class="tile" id="btnMorningDone">Done</button>
+</section>
+
+<div id="veil"></div>
+
+<div id="confirm" hidden>
+  <div class="box">
+    <p>Clear your saved volume and any unfinished session?</p>
+    <div class="btns"><button class="plain" id="cNo">Cancel</button><button class="plain" id="cYes">Clear</button></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+const VERSION = '0.1.0';
+const IDLE_MS = 2 * 60 * 1000;        // no input for this long starts the fade-out
+const FADE_MS = 45 * 1000;            // how long the fade to nothing takes
+const AWAY_MS = 20 * 60 * 1000;       // hidden this long while playing = they fell asleep
+const DEFAULT_VOL = 0.6;
+
+/* ---------- storage (always wrapped) ---------- */
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem('drift.'+k); return v === null ? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem('drift.'+k, JSON.stringify(v)); }catch(e){} },
+  del(k){ try{ localStorage.removeItem('drift.'+k); }catch(e){} },
+  clearAll(){ try{ Object.keys(localStorage).filter(k => k.startsWith('drift.')).forEach(k => localStorage.removeItem(k)); }catch(e){} }
+};
+
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+$$('.vtxt').forEach(e => e.textContent = VERSION);
+
+/* ---------- screens ---------- */
+let current = 'splash';
+function show(id){
+  $$('.screen').forEach(s => s.classList.toggle('on', s.id === id));
+  current = id;
+  if (id === 'menu') checkForUpdate();
+}
+$$('[data-go]').forEach(b => b.addEventListener('click', () => show(b.dataset.go)));
+$$('.back').forEach(b => b.addEventListener('click', () => {
+  const sec = b.closest('.screen');
+  show(returnTo[sec.id] || sec.dataset.back || 'menu');
+  returnTo[sec.id] = null;
+}));
+const returnTo = {};
+
+/* ---------- volume ---------- */
+let volume = store.get('volume', DEFAULT_VOL);
+function syncVolUI(){
+  $$('.vol').forEach(r => r.value = Math.round(volume * 100));
+  $$('.volpct').forEach(l => l.textContent = Math.round(volume * 100) + '%');
+}
+syncVolUI();
+$$('.vol').forEach(r => r.addEventListener('input', () => {
+  volume = r.value / 100;
+  store.set('volume', volume);
+  syncVolUI();
+  if (game) game.audioCap = 1;   // moving the slider is a clear "I want this loud"
+  noteInput();
+  if (audio) audio.apply(0.5);
+}));
+
+/* ---------- audio: rain + binaural tone, all generated ---------- */
+let audio = null;
+function createAudio(){
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  try{ if (navigator.audioSession) navigator.audioSession.type = 'playback'; }catch(e){} // lets iOS play with the silent switch on
+  const ctx = new AC();
+  const sr = ctx.sampleRate;
+
+  // Seamlessly looping noise buffer (end crossfaded into start, so no click at the loop point)
+  function noise(kind, seconds){
+    const N = Math.floor(sr * seconds), F = Math.floor(sr * 0.25);
+    const buf = ctx.createBuffer(2, N, sr);
+    for (let ch = 0; ch < 2; ch++){
+      const raw = new Float32Array(N + F);
+      let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0,last=0;
+      for (let i = 0; i < N + F; i++){
+        const w = Math.random() * 2 - 1;
+        if (kind === 'white') raw[i] = w * 0.5;
+        else if (kind === 'pink'){
+          b0=0.99886*b0+w*0.0555179; b1=0.99332*b1+w*0.0750759; b2=0.96900*b2+w*0.1538520;
+          b3=0.86650*b3+w*0.3104856; b4=0.55000*b4+w*0.5329522; b5=-0.7616*b5-w*0.0168980;
+          raw[i]=(b0+b1+b2+b3+b4+b5+b6+w*0.5362)*0.11; b6=w*0.115926;
+        } else { last = (last + 0.02 * w) / 1.02; raw[i] = last * 3.5; }   // brown
+      }
+      const out = buf.getChannelData(ch);
+      for (let i = 0; i < N; i++) out[i] = raw[i];
+      for (let i = 0; i < F; i++){ const t = i / F; out[i] = raw[i] * t + raw[N + i] * (1 - t); }
+    }
+    return buf;
+  }
+  function loop(buf){ const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; return s; }
+
+  const master = ctx.createGain(); master.gain.value = 0;
+  const analyser = ctx.createAnalyser(); analyser.fftSize = 2048;
+  master.connect(analyser); analyser.connect(ctx.destination);
+
+  // Rain body: pink noise, softened
+  const body = loop(noise('pink', 7));
+  const bodyLP = ctx.createBiquadFilter(); bodyLP.type = 'lowpass'; bodyLP.frequency.value = 1300; bodyLP.Q.value = 0.4;
+  const bodyHP = ctx.createBiquadFilter(); bodyHP.type = 'highpass'; bodyHP.frequency.value = 180;
+  const bodyG = ctx.createGain(); bodyG.gain.value = 0.55;
+  body.connect(bodyHP); bodyHP.connect(bodyLP); bodyLP.connect(bodyG); bodyG.connect(master);
+
+  // Rain patter: white noise in a soft high band, gently breathing
+  const pat = loop(noise('white', 5));
+  const patBP = ctx.createBiquadFilter(); patBP.type = 'bandpass'; patBP.frequency.value = 2800; patBP.Q.value = 0.5;
+  const patG = ctx.createGain(); patG.gain.value = 0.07;
+  const lfo = ctx.createOscillator(); lfo.frequency.value = 0.06;
+  const lfoG = ctx.createGain(); lfoG.gain.value = 0.025;
+  lfo.connect(lfoG); lfoG.connect(patG.gain);
+  pat.connect(patBP); patBP.connect(patG); patG.connect(master);
+
+  // Distant rumble: brown noise, low
+  const rum = loop(noise('brown', 9));
+  const rumLP = ctx.createBiquadFilter(); rumLP.type = 'lowpass'; rumLP.frequency.value = 320;
+  const rumG = ctx.createGain(); rumG.gain.value = 0.35;
+  rum.connect(rumLP); rumLP.connect(rumG); rumG.connect(master);
+
+  // Binaural: 200 Hz left only, 208 Hz right only (8 Hz beat)
+  const oL = ctx.createOscillator(); oL.type = 'sine'; oL.frequency.value = 200;
+  const oR = ctx.createOscillator(); oR.type = 'sine'; oR.frequency.value = 208;
+  const gL = ctx.createGain(), gR = ctx.createGain(); gL.gain.value = gR.gain.value = 0.085;
+  const merge = ctx.createChannelMerger(2);
+  oL.connect(gL); gL.connect(merge, 0, 0);
+  oR.connect(gR); gR.connect(merge, 0, 1);
+  merge.connect(master);
+
+  const sources = [body, pat, rum, lfo, oL, oR];
+  sources.forEach(s => s.start());
+
+  // Slow "gusts": the rain's tone wanders very gradually
+  const gust = setInterval(() => {
+    const t = ctx.currentTime;
+    bodyLP.frequency.setTargetAtTime(1000 + Math.random() * 600, t, 4);
+    bodyG.gain.setTargetAtTime(0.48 + Math.random() * 0.14, t, 5);
+  }, 7000);
+
+  const a = {
+    ctx, master, analyser, closed:false,
+    target(){ return game ? volume * game.volFactor() : 0; },
+    apply(tc){ if (a.closed) return; a.master.gain.setTargetAtTime(a.target(), ctx.currentTime, tc); },
+    rms(){
+      const d = new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(d);
+      let s = 0; for (const v of d) s += v * v; return Math.sqrt(s / d.length);
+    },
+    stop(){
+      if (a.closed) return; a.closed = true;
+      clearInterval(gust);
+      try{ master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(0, ctx.currentTime, 0.3); }catch(e){}
+      setTimeout(() => { try{ sources.forEach(s => s.stop()); }catch(e){} ctx.close().catch(()=>{}); }, 2500);
+    }
+  };
+  return a;
+}
+
+/* ---------- wake lock: keeps the phone awake until the fade ends, then lets it sleep ---------- */
+let wakeLock = null;
+async function lockOn(){ try{ if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); }catch(e){ wakeLock = null; } }
+function lockOff(){ try{ if (wakeLock) wakeLock.release(); }catch(e){} wakeLock = null; }
+
+/* ---------- the puzzle ---------- */
+const cv = $('#cv'), cx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+function resize(){
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  cx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener('resize', resize); resize();
+
+const TYPES = [
+  { name:'circle',   hue:212 },
+  { name:'triangle', hue:262 },
+  { name:'square',   hue:178 },
+  { name:'diamond',  hue:292 },
+  { name:'hexagon',  hue:232 },
+  { name:'crescent', hue:40  },
+];
+// [pairs, single decoys] per round. It only ever gets simpler; the last entry repeats.
+const ROUNDS = [[3,2],[3,1],[2,1],[2,0],[1,1],[1,0]];
+
+function shapePath(type, s){
+  cx.beginPath();
+  if (type === 'circle'){ cx.arc(0, 0, s, 0, Math.PI * 2); }
+  else if (type === 'crescent'){
+    const d = s * 0.55, rb = s * 0.82;
+    const x = (d*d + s*s - rb*rb) / (2*d), y = Math.sqrt(Math.max(0, s*s - x*x));
+    const tA = Math.atan2(y, x), tB = Math.atan2(y, x - d);
+    cx.arc(0, 0, s, tA, Math.PI * 2 - tA, false);
+    cx.arc(d, 0, rb, -tB, tB, true);
+    cx.closePath();
+  } else {
+    const n = { triangle:3, square:4, diamond:4, hexagon:6 }[type];
+    const rot = { triangle:-Math.PI/2, square:Math.PI/4, diamond:0, hexagon:0 }[type];
+    const r = type === 'triangle' ? s * 1.15 : type === 'square' ? s * 1.18 : type === 'diamond' ? s * 1.15 : s * 1.02;
+    for (let i = 0; i < n; i++){
+      const a = rot + i * Math.PI * 2 / n;
+      const px = Math.cos(a) * r * (type === 'diamond' && i % 2 ? 0.72 : 1), py = Math.sin(a) * r;
+      i ? cx.lineTo(px, py) : cx.moveTo(px, py);
+    }
+    cx.closePath();
+  }
+}
+
+let game = null;
+
+function newGame(){
+  return {
+    start: Date.now(),
+    round: -1,
+    shapes: [],
+    rings: [],
+    selected: null,
+    spawnQueue: [],
+    nextSpawnAt: 0,
+    betweenUntil: 0,
+    paused: false,
+    fading: false, fadeStart: 0,
+    visCap: 1,       // screen brightness ceiling: only ever goes down
+    driftCap: 1,     // "quieter the longer you play" ceiling: only ever goes down
+    audioCap: 1,     // set by an interrupted fade; reset only by touching the volume slider
+    fadeVis: 1, fadeVol: 1,
+    lastSave: 0,
+    level(){ // 0 = start, 1 = as sleepy as it gets
+      const mins = (Date.now() - this.start) / 60000;
+      return Math.min(1, Math.max(0, this.round) * 0.13 + mins / 40);
+    },
+    volFactor(){ return this.driftCap * this.audioCap * this.fadeVol; },
+  };
+}
+
+function size(){ return Math.max(26, Math.min(W, H) * 0.085); }
+function speedFor(r){ return Math.max(2.5, 13 * Math.pow(0.78, r)); } // px per second, slower every round
+
+function startRound(){
+  const g = game;
+  g.round++;
+  const [pairs, singles] = ROUNDS[Math.min(g.round, ROUNDS.length - 1)];
+  const pool = TYPES.slice().sort(() => Math.random() - 0.5);
+  const list = [];
+  for (let i = 0; i < pairs; i++){ list.push({t:pool[i], pair:true}, {t:pool[i], pair:true}); }
+  for (let i = 0; i < singles; i++){ list.push({t:pool[pairs + i], pair:false}); }
+  list.sort(() => Math.random() - 0.5);
+  g.spawnQueue = list;
+  g.nextSpawnAt = performance.now() + 600;
+  g.selected = null;
+}
+
+function spawn(item){
+  const s = size(), sp = speedFor(game.round);
+  const edge = Math.floor(Math.random() * 4), m = s * 1.6;
+  let x, y;
+  if (edge === 0){ x = W * (0.15 + Math.random() * 0.7); y = -m; }
+  else if (edge === 1){ x = W + m; y = H * (0.2 + Math.random() * 0.6); }
+  else if (edge === 2){ x = W * (0.15 + Math.random() * 0.7); y = H + m; }
+  else { x = -m; y = H * (0.2 + Math.random() * 0.6); }
+  const tx = W * (0.25 + Math.random() * 0.5), ty = H * (0.3 + Math.random() * 0.45);
+  game.shapes.push({
+    type:item.t.name, hue:item.t.hue, pair:item.pair,
+    x, y, heading:Math.atan2(ty - y, tx - x), turn:0, speed:sp * (0.85 + Math.random() * 0.3),
+    rot:Math.random() * Math.PI * 2, spin:(Math.random() - 0.5) * 0.08,
+    s, alpha:0, state:'live', t:0, mx:0, my:0, breathe:Math.random() * 6.28,
+  });
+}
+
+function angleDiff(a, b){ let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; }
+
+function update(dt, now){
+  const g = game;
+  if (g.paused) return;
+
+  // spawn the round's shapes one at a time, slower each round
+  if (g.spawnQueue.length && now >= g.nextSpawnAt){
+    spawn(g.spawnQueue.shift());
+    g.nextSpawnAt = now + 1400 + g.round * 500;
+  }
+
+  const top = 70, bottom = H - 30;
+  for (const sh of g.shapes){
+    sh.breathe += dt * 0.5;
+    sh.rot += sh.spin * dt;
+    if (sh.state === 'live' || sh.state === 'leaving'){
+      if (sh.state === 'live') sh.alpha = Math.min(1, sh.alpha + dt / 3);
+      else sh.alpha = Math.max(0, sh.alpha - dt / 3.5);
+      sh.turn += (Math.random() - 0.5) * 0.6 * dt; sh.turn *= Math.pow(0.6, dt);
+      sh.heading += sh.turn * dt;
+      const m = sh.s * 1.5;
+      let tx = 0, ty = 0;
+      if (sh.x < m) tx = 1; else if (sh.x > W - m) tx = -1;
+      if (sh.y < top + m) ty = 1; else if (sh.y > bottom - m) ty = -1;
+      if (tx || ty) sh.heading += angleDiff(Math.atan2(ty, tx), sh.heading) * Math.min(1, 0.9 * dt);
+      sh.x += Math.cos(sh.heading) * sh.speed * dt;
+      sh.y += Math.sin(sh.heading) * sh.speed * dt;
+    } else if (sh.state === 'merging'){
+      sh.t = Math.min(1, sh.t + dt / 2.6);
+      const e = 1 - Math.pow(1 - sh.t, 2);
+      sh.x = sh.ox + (sh.mx - sh.ox) * e; sh.y = sh.oy + (sh.my - sh.oy) * e;
+      sh.alpha = 1 - sh.t;
+    }
+  }
+  // gentle separation so shapes don't stack
+  const live = g.shapes.filter(s => s.state === 'live');
+  for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++){
+    const a = live[i], b = live[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, min = (a.s + b.s) * 1.3;
+    if (d < min){ const p = (min - d) * 0.5 * Math.min(1, dt * 1.5), ux = dx / d, uy = dy / d; a.x -= ux * p; a.y -= uy * p; b.x += ux * p; b.y += uy * p; }
+  }
+  g.shapes = g.shapes.filter(s => !((s.state === 'merging' && s.t >= 1) || (s.state === 'leaving' && s.alpha <= 0)));
+  for (const r of g.rings) r.t += dt / 3;
+  g.rings = g.rings.filter(r => r.t < 1);
+
+  // round end: all pairs matched -> any spare shapes drift away, pause, next round
+  const pairsLeft = g.shapes.some(s => s.pair && s.state !== 'merging') || g.spawnQueue.some(i => i.pair);
+  if (!pairsLeft && !g.betweenUntil){
+    g.shapes.forEach(s => { if (s.state === 'live') s.state = 'leaving'; });
+    g.spawnQueue = [];
+    g.betweenUntil = now + 4500 + g.round * 800;
+  }
+  if (g.betweenUntil && now >= g.betweenUntil && !g.shapes.length){ g.betweenUntil = 0; startRound(); }
+}
+
+function draw(now){
+  const g = game;
+  cx.clearRect(0, 0, W, H);
+  const lv = g.level();
+  g.visCap = Math.min(g.visCap, 1 - 0.75 * lv);   // dimmer every round, never brighter
+  g.driftCap = Math.min(g.driftCap, 1 - 0.45 * lv); // quieter every round
+  const base = 0.62 * g.visCap;
+
+  for (const r of g.rings){
+    cx.globalAlpha = base * 0.25 * (1 - r.t);
+    cx.strokeStyle = `hsl(${r.hue},22%,52%)`; cx.lineWidth = 1.2;
+    cx.beginPath(); cx.arc(r.x, r.y, r.s * (1 + r.t * 1.6), 0, Math.PI * 2); cx.stroke();
+  }
+  for (const sh of g.shapes){
+    const a = base * sh.alpha * (0.88 + 0.12 * Math.sin(sh.breathe));
+    if (a <= 0.003) continue;
+    const sc = sh.state === 'merging' ? 1 - 0.35 * sh.t : 1;
+    cx.save(); cx.translate(sh.x, sh.y); cx.rotate(sh.rot);
+    cx.shadowColor = `hsla(${sh.hue},30%,45%,${a})`; cx.shadowBlur = sh.s * 0.6;
+    shapePath(sh.type, sh.s * sc);
+    cx.globalAlpha = a * 0.5; cx.fillStyle = `hsl(${sh.hue},24%,40%)`; cx.fill();
+    cx.shadowBlur = 0;
+    cx.globalAlpha = a; cx.strokeStyle = `hsl(${sh.hue},22%,58%)`; cx.lineWidth = 1.6; cx.lineJoin = 'round'; cx.stroke();
+    cx.restore();
+    if (g.selected === sh){
+      cx.globalAlpha = a * (0.35 + 0.12 * Math.sin(now / 900));
+      cx.strokeStyle = `hsl(${sh.hue},22%,58%)`; cx.lineWidth = 1.2;
+      cx.beginPath(); cx.arc(sh.x, sh.y, sh.s * 1.6, 0, Math.PI * 2); cx.stroke();
+    }
+  }
+  cx.globalAlpha = 1;
+  $('#pauseBtn').style.opacity = (0.32 * g.visCap).toFixed(3);
+}
+
+function tapAt(x, y){
+  const g = game;
+  if (!g || g.paused) return;
+  let best = null, bd = Infinity;
+  for (const sh of g.shapes){
+    if (sh.state !== 'live' || sh.alpha < 0.15) continue;
+    const d = Math.hypot(sh.x - x, sh.y - y);
+    if (d < sh.s * 1.7 && d < bd){ bd = d; best = sh; }
+  }
+  if (!best) return;
+  if (!g.selected){ g.selected = best; return; }
+  if (g.selected === best){ g.selected = null; return; }
+  const a = g.selected;
+  if (a.type === best.type && a.pair && best.pair){
+    const mx = (a.x + best.x) / 2, my = (a.y + best.y) / 2;
+    for (const sh of [a, best]){ sh.state = 'merging'; sh.t = 0; sh.ox = sh.x; sh.oy = sh.y; sh.mx = mx; sh.my = my; }
+    g.rings.push({ x:mx, y:my, s:a.s, hue:a.hue, t:0 });
+    g.selected = null;
+    $('#hint').style.opacity = 0;
+  } else {
+    g.selected = best;   // no penalty: the new shape is simply the one selected now
+  }
+}
+
+/* ---------- input / idle ---------- */
+let lastInput = Date.now();
+function noteInput(){
+  lastInput = Date.now();
+  if (game && game.fading){
+    // Stop the fade where it is. Brightness and sound keep that level: nothing jumps back up.
+    game.fading = false;
+    game.visCap = Math.min(game.visCap, game.fadeVis);
+    game.audioCap = Math.min(game.audioCap, game.fadeVol);
+    game.fadeVis = 1; game.fadeVol = 1;
+    $('#veil').style.opacity = 0;
+    if (audio) audio.apply(1.5);
+  }
+}
+document.addEventListener('pointerdown', noteInput, true);
+document.addEventListener('keydown', noteInput, true);
+cv.addEventListener('pointerdown', e => { e.preventDefault(); tapAt(e.clientX, e.clientY); });
+
+/* ---------- session lifecycle ---------- */
+let state = 'idle';   // idle | playing | asleep
+let rafId = 0, lastFrame = 0;
+
+function saveSession(end){
+  if (!game) return;
+  store.set('session', { start: game.start, end: end || Date.now() });
+}
+
+async function begin(){
+  noteInput();
+  game = newGame();
+  audio = createAudio();
+  if (audio){
+    if (audio.ctx.state !== 'running') { try{ await audio.ctx.resume(); }catch(e){} }
+    audio.apply(1.6);   // fades in over a few seconds: no sudden sound
+  }
+  lockOn();
+  $('#veil').style.opacity = 0; $('#veil').classList.remove('asleep');
+  $('#pause').hidden = true; $('#hint').style.opacity = 1;
+  setTimeout(() => { if (game && game.round === 0) $('#hint').style.opacity = 0; }, 25000);
+  state = 'playing';
+  show('play');
+  saveSession();
+  startRound();
+  lastFrame = performance.now();
+  cancelAnimationFrame(rafId);
+  rafId = requestAnimationFrame(frame);
+}
+
+function frame(now){
+  if (state !== 'playing') return;
+  const dt = Math.min(0.1, (now - lastFrame) / 1000); lastFrame = now;
+  const g = game;
+  const idle = Date.now() - lastInput;
+
+  if (!g.fading && idle >= IDLE_MS){ g.fading = true; g.fadeStart = Date.now(); }
+  if (g.fading){
+    const p = Math.min(1, (Date.now() - g.fadeStart) / FADE_MS);
+    g.fadeVis = 1 - p;
+    g.fadeVol = Math.pow(1 - p, 2);
+    $('#veil').style.opacity = p.toFixed(4);
+    if (audio) audio.apply(0.15);
+    if (p >= 1){ fallAsleep(Date.now()); return; }
+  } else if (audio && Math.random() < 0.05){
+    audio.apply(2.5);   // follow the slow "quieter every round" drift
+  }
+
+  update(dt, now);
+  draw(now);
+  if (Date.now() - g.lastSave > 15000){ g.lastSave = Date.now(); saveSession(); }
+  rafId = requestAnimationFrame(frame);
+}
+
+function fallAsleep(endTime){
+  state = 'asleep';
+  cancelAnimationFrame(rafId);
+  saveSession(endTime);
+  if (audio){ audio.stop(); audio = null; }
+  lockOff();
+  cx.clearRect(0, 0, W, H);
+  const v = $('#veil'); v.style.opacity = 1; v.classList.add('asleep');
+  window.__driftAsleepAt = endTime;
+}
+
+function quitToMenu(){
+  state = 'idle';
+  cancelAnimationFrame(rafId);
+  if (audio){ audio.stop(); audio = null; }
+  lockOff();
+  game = null;
+  store.del('session');   // they chose to stop: no morning screen for this one
+  show('menu');
+}
+
+function fmtDuration(ms){
+  const m = Math.round(ms / 60000);
+  if (m < 1) return 'less than a minute';
+  if (m < 60) return m + (m === 1 ? ' minute' : ' minutes');
+  const h = Math.floor(m / 60), r = m % 60;
+  return h + (h === 1 ? ' hour' : ' hours') + (r ? ' ' + r + (r === 1 ? ' minute' : ' minutes') : '');
+}
+
+function showMorning(){
+  const s = store.get('session', null);
+  state = 'idle'; game = null;
+  const v = $('#veil'); v.classList.remove('asleep'); v.style.opacity = 0;
+  $('#ranFor').textContent = s ? 'Drift ran for ' + fmtDuration(Math.max(0, s.end - s.start)) + '.' : '';
+  show('morning');
+}
+$('#veil').addEventListener('pointerdown', () => { if (state === 'asleep') showMorning(); });
+$('#btnMorningDone').addEventListener('click', () => { store.del('session'); show('menu'); });
+
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden){
+    hiddenAt = Date.now();
+    if (state === 'playing') saveSession();
+    return;
+  }
+  if (state === 'asleep'){ showMorning(); return; }
+  if (state === 'playing'){
+    if (hiddenAt && Date.now() - hiddenAt > AWAY_MS){ fallAsleep(hiddenAt); showMorning(); return; }
+    noteInput();
+    if (audio && audio.ctx.state !== 'running') audio.ctx.resume().catch(()=>{});
+    lockOn();
+    lastFrame = performance.now();
+  }
+});
+window.addEventListener('pagehide', () => { if (state === 'playing') saveSession(); });
+
+/* ---------- buttons ---------- */
+$('#btnBegin').addEventListener('click', begin);
+$('#pauseBtn').addEventListener('click', () => { if (!game) return; game.paused = true; $('#pause').hidden = false; });
+$('#btnResume').addEventListener('click', () => { game.paused = false; $('#pause').hidden = true; });
+$('#btnQuit').addEventListener('click', quitToMenu);
+$('#btnPauseHow').addEventListener('click', () => {
+  // How to Play from the pause menu: sound keeps going; Back returns to the game
+  returnTo.howto = 'play';
+  show('howto');
+});
+$('#btnReview').addEventListener('click', () => { location.href = 'mailto:hello@kralnugames.com?subject=' + encodeURIComponent('Drift v' + VERSION + ' feedback'); });
+$('#btnReset').addEventListener('click', () => { $('#confirm').hidden = false; });
+$('#cNo').addEventListener('click', () => { $('#confirm').hidden = true; });
+$('#cYes').addEventListener('click', () => { store.clearAll(); volume = DEFAULT_VOL; syncVolUI(); $('#confirm').hidden = true; });
+
+async function getLatest(){
+  try{
+    if ('serviceWorker' in navigator){ const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(r => r.unregister())); }
+    if (window.caches){ const keys = await caches.keys(); await Promise.all(keys.map(k => caches.delete(k))); }
+  }catch(e){}
+  location.replace(location.pathname + '?v=' + Date.now());
+}
+$('#btnLatest').addEventListener('click', getLatest);
+$('#btnUpdate').addEventListener('click', getLatest);
+
+/* ---------- updates (checked on the menu only, never during play) ---------- */
+function newer(a, b){ const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++){ if ((x[i]||0) !== (y[i]||0)) return (x[i]||0) > (y[i]||0); } return false; }
+let updateChecked = false;
+function checkForUpdate(){
+  if (updateChecked || !navigator.onLine) return;
+  updateChecked = true;
+  fetch('version.json', { cache:'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
+    if (j && j.version && newer(j.version, VERSION)) $('#updateBanner').hidden = false;
+  }).catch(() => {});
+}
+
+/* ---------- install ---------- */
+let deferredPrompt = null;
+const standalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; if (!standalone()) $('#btnInstall').hidden = false; });
+window.addEventListener('appinstalled', () => { deferredPrompt = null; $('#btnInstall').hidden = true; });
+if (isIOS && !standalone()) $('#btnInstall').hidden = false;
+$('#btnInstall').addEventListener('click', async () => {
+  if (deferredPrompt){ deferredPrompt.prompt(); try{ await deferredPrompt.userChoice; }catch(e){} deferredPrompt = null; $('#btnInstall').hidden = true; }
+  else if (isIOS) show('iosinstall');
+});
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:'){
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+
+/* ---------- start ---------- */
+setTimeout(() => {
+  if (store.get('session', null)) showMorning();   // reopened after a session: say good morning
+  else show('menu');
+}, 1600);
+
+/* Read-only hooks used by the automated tests */
+window.__drift = {
+  get state(){ return state; },
+  get round(){ return game ? game.round : -1; },
+  get shapes(){ return game ? game.shapes.filter(s => s.state === 'live').length : 0; },
+  get visCap(){ return game ? game.visCap : 0; },
+  audioState(){ return audio ? audio.ctx.state : 'none'; },
+  rms(){ return audio ? audio.rms() : 0; },
+  gain(){ return audio ? audio.master.gain.value : 0; },
+  veil(){ return +$('#veil').style.opacity || 0; },
+  shapeList(){ return game ? game.shapes.filter(s => s.state === 'live').map(s => ({type:s.type, pair:s.pair, x:s.x, y:s.y, alpha:s.alpha})) : []; },
+};
+</script>
+</body>
+</html>
